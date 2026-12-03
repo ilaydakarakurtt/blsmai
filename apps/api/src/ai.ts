@@ -1,34 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
+import { getAiLimits, getModelsForTask } from "./modelConfig";
+import type { AiTask } from "./modelConfig";
+import { exercisePrompt, memoryPrompt, quizPrompt } from "./prompts";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.6-flash";
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isOverloaded(e: unknown): boolean {
-  const msg = String((e as { message?: string })?.message ?? e);
-  return msg.includes("UNAVAILABLE") || msg.includes("503");
-}
-
-// Google "yoğunluk" (503) dediğinde 2 sn, sonra 4 sn bekleyip yeniden dener
-async function generateWithRetry(prompt: string): Promise<string> {
-  const maxAttempts = 3;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
-        contents: prompt,
-      });
-      return response.text ?? "";
-    } catch (e) {
-      if (!isOverloaded(e) || attempt === maxAttempts) throw e;
-      await sleep(attempt * 2000);
-    }
-  }
-  return "";
-}
 
 export interface GeneratedQuestion {
   text: string;
@@ -39,8 +14,77 @@ export interface GeneratedQuestion {
   correctIndex: number;
 }
 
-async function askForQuestions(prompt: string): Promise<GeneratedQuestion[]> {
-  const rawText = await generateWithRetry(prompt);
+function errorText(e: unknown): string {
+  return String((e as { message?: string })?.message ?? e);
+}
+
+type ErrorKind = "overloaded" | "quota" | "model" | "other";
+
+function errorKind(e: unknown): ErrorKind {
+  const msg = errorText(e);
+  if (msg.includes("UNAVAILABLE") || msg.includes('"code":503')) return "overloaded";
+  if (msg.includes("RESOURCE_EXHAUSTED") || msg.includes('"code":429')) return "quota";
+  if (msg.includes("NOT_FOUND") || msg.includes('"code":404')) return "model";
+  return "other";
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("UNAVAILABLE: model zamanında yanıt vermedi")),
+      ms
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+// Görev için ayarlanmış modelleri sırayla dener.
+// Model yoğun / kotası dolu / bulunamıyorsa sıradakine geçer.
+async function generateText(prompt: string, task: AiTask): Promise<string> {
+  const models = getModelsForTask(task);
+  const { perModelTimeoutMs, totalBudgetMs } = getAiLimits();
+
+  const overallStart = Date.now();
+  let lastError: unknown = new Error("UNAVAILABLE: hiçbir model denenemedi");
+
+  for (const model of models) {
+    if (Date.now() - overallStart > totalBudgetMs) break;
+
+    const started = Date.now();
+    try {
+      console.log(`[Gemini] istek başladı (görev: ${task}, model: ${model})`);
+      const response = await withTimeout(
+        ai.models.generateContent({ model, contents: prompt }),
+        perModelTimeoutMs
+      );
+      console.log(`[Gemini] cevap geldi (${Date.now() - started} ms, model: ${model})`);
+      return response.text ?? "";
+    } catch (e) {
+      lastError = e;
+      const kind = errorKind(e);
+      console.log(
+        `[Gemini] hata (${kind}, ${Date.now() - started} ms, model: ${model}):`,
+        errorText(e).slice(0, 160)
+      );
+      // API key hatası vb.: diğer modeller de aynı sonucu verir, boşuna denemeyelim
+      if (kind === "other") throw e;
+    }
+  }
+
+  throw lastError;
+}
+
+async function askForQuestions(prompt: string, task: AiTask): Promise<GeneratedQuestion[]> {
+  const rawText = await generateText(prompt, task);
   const cleaned = rawText.replace(/```json|```/g, "").trim();
 
   let parsed: unknown;
@@ -72,47 +116,8 @@ async function askForQuestions(prompt: string): Promise<GeneratedQuestion[]> {
   return valid;
 }
 
-const categoryPrompts: Record<string, string> = {
-  LOGIC:
-    "mantıksal çıkarım ve problem çözme becerisini ölçen (örneğin sayı/şekil dizileri, mantık bulmacaları)",
-  MATH: "temel matematik işlem ve problem çözme becerisini ölçen",
-  ATTENTION:
-    "dikkat ve odaklanma becerisini ölçen (örneğin farkı bulma, hızlı gözlem, detaylara dikkat)",
-};
-
 async function generateMemoryQuestions(count: number): Promise<GeneratedQuestion[]> {
-  const prompt = `7-12 yaş arası çocukların KISA SÜRELİ GÖRSEL HAFIZASINI ölçen ${count} adet çoktan seçmeli soru üret, Türkçe olarak.
-
-Çalışma mantığı: Çocuğa önce "memorize" alanındaki içerik birkaç saniye gösterilir, sonra içerik EKRANDAN KAYBOLUR ve ancak ondan sonra "text" sorusu ile seçenekler görünür. Yani çocuk soruyu cevaplarken "memorize" içeriğini göremez, aklında tutmuş olması gerekir.
-
-Soru tipleri (aralarında çeşitlilik olsun):
-- Sayı dizisi: "7  2  9  4" ➜ "Az önce gördüğün sayılardan 3. sıradaki hangisiydi?"
-- Emoji dizisi: "🍎 🚗 ⭐ 🐱 🌸" ➜ "⭐'ten hemen sonra hangisi geliyordu?"
-- Eksik/fazla olan: "🔴 🔵 🟢 🟡" ➜ "Az önce gösterilenler arasında hangisi YOKTU?" (seçeneklerden biri gösterilmeyen bir emoji olsun)
-- Konum: "⬜ ⬜ ⭐ ⬜ ⬜" ➜ "Yıldız kaçıncı kutudaydı?"
-- Renk/şekil sırası: "🔺 🔵 🟩" ➜ "Ortadaki şekil hangisiydi?"
-
-ZORUNLU KURALLAR:
-- "memorize" alanı 4 ile 6 öğe içersin; ilk sorular daha kolay (4 öğe), sonraki sorular daha zor (5-6 öğe) olsun
-- Öğeler arası boşluk bırak (örn. "7  2  9  4")
-- Sıra ya da komşuluk soruluyorsa "memorize" içindeki öğeler birbirinden FARKLI olsun, aksi halde cevap belirsiz olur
-- "text" alanı ASLA doğru cevabı ele vermesin ve "görseldeki", "yukarıdaki" gibi ifadeler kullanmasın (içerik artık gizli); bunun yerine "Az önce gördüğün..." gibi ifadeler kullan
-- "memorizeSeconds" 3 ile 5 arasında bir tam sayı olsun
-- Her sorunun tam olarak 4 seçeneği olsun ve sadece biri doğru olsun
-- Cevabı vermeden önce her sorunun doğru cevabını "memorize" içeriğiyle karşılaştırıp kontrol et
-- SADECE aşağıdaki JSON formatında, başka hiçbir açıklama olmadan cevap ver:
-
-[
-  {
-    "text": "Az önce gördüğün sayılardan 3. sıradaki hangisiydi?",
-    "memorize": "7  2  9  4",
-    "memorizeSeconds": 3,
-    "options": ["9", "2", "4", "7"],
-    "correctIndex": 0
-  }
-]`;
-
-  const questions = await askForQuestions(prompt);
+  const questions = await askForQuestions(memoryPrompt(count), "exercise_memory");
 
   const withMemorize = questions
     .filter((q) => typeof q.memorize === "string" && q.memorize.trim().length > 0)
@@ -135,60 +140,12 @@ export async function generateExerciseQuestions(
   if (category === "MEMORY") {
     return generateMemoryQuestions(count);
   }
-
-  const description = categoryPrompts[category] ?? categoryPrompts.LOGIC;
-
-  const prompt = `${description} ${count} adet çoktan seçmeli soru üret, Türkçe olarak.
-
-ZORUNLU KURALLAR:
-- Her sorunun tam olarak 4 seçeneği olsun
-- Sadece bir doğru cevap olsun
-- Sorular kısa, net ve eğlenceli olsun (bir egzersiz/oyun havasında)
-- Zorluk seviyesi orta düzeyde olsun
-- HER SORUDA "visual" alanı ZORUNLU ve DOLU olmalı, asla boş bırakma. "visual" alanı, soruyu çözmek için gereken TÜM bilgiyi (örüntü, eşleştirme, sayılar, semboller) içermeli.
-- Eğer "text" alanında "görseldeki", "yukarıdaki", "örüntüye göre", "eşleştirmelere göre" gibi bir ifade kullanıyorsan, o örüntünün/eşleştirmenin TAMAMI mutlaka "visual" alanında eksiksiz yazılı olmalı. Öğrenci SADECE "visual" alanına bakarak soruyu çözebilmeli.
-- "visual" alanında satır atlamak için \\n kullan
-
-Örnekler:
-- Mantık/dizi sorusu: "visual": "🚗🟢 ➜ 68\\n🚗🔵 ➜ 87\\n🚗🔴 ➜ ?"
-- Matematik: "visual": "🍇 = 5\\n🍏 = 8\\n🍇 + 🍏 = ?"
-- Dikkat: "visual": "🔵🔵🔵🔴🔵🔵"
-
-SADECE aşağıdaki JSON formatında, başka hiçbir açıklama/metin olmadan cevap ver:
-
-[
-  {
-    "text": "Soru metni?",
-    "visual": "🚗🟢 ➜ 68\\n🚗🔵 ➜ 87\\n🚗🔴 ➜ ?",
-    "options": ["Seçenek A", "Seçenek B", "Seçenek C", "Seçenek D"],
-    "correctIndex": 0
-  }
-]`;
-
-  return askForQuestions(prompt);
+  return askForQuestions(exercisePrompt(category, count), "exercise_general");
 }
 
 export async function generateQuestions(
   topic: string,
   count: number
 ): Promise<GeneratedQuestion[]> {
-  const prompt = `"${topic}" konusu hakkında, Türkçe olarak ${count} adet çoktan seçmeli quiz sorusu üret.
-
-Kurallar:
-- Her sorunun tam olarak 4 seçeneği olsun
-- Sadece bir doğru cevap olsun
-- Sorular net, kısa ve anlaşılır olsun
-- SADECE aşağıdaki JSON formatında, başka hiçbir açıklama/metin olmadan cevap ver:
-
-[
-  {
-    "text": "Soru metni?",
-    "options": ["Seçenek A", "Seçenek B", "Seçenek C", "Seçenek D"],
-    "correctIndex": 0
-  }
-]
-
-correctIndex, doğru cevabın options dizisindeki index'i olsun (0'dan başlar).`;
-
-  return askForQuestions(prompt);
+  return askForQuestions(quizPrompt(topic, count), "quiz");
 }
