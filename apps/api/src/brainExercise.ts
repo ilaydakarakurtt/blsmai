@@ -14,6 +14,18 @@ brainExerciseRouter.post("/generate", requireAuth, async (req: AuthRequest, res)
     const questions = await generateExerciseQuestions(category, count ?? 5);
     res.json({ questions });
   } catch (e: any) {
+    console.error("Soru üretme hatası:", e);
+    const msg = String(e?.message ?? "");
+    if (msg.includes("RESOURCE_EXHAUSTED") || msg.includes("429")) {
+      return res.status(429).json({
+        error: "Yapay zeka günlük kullanım sınırına ulaştı. Lütfen daha sonra tekrar dene.",
+      });
+    }
+    if (msg.includes("UNAVAILABLE") || msg.includes("503")) {
+      return res.status(503).json({
+        error: "Yapay zeka şu an çok yoğun. Birkaç saniye sonra tekrar dene.",
+      });
+    }
     res.status(400).json({ error: e.message });
   }
 });

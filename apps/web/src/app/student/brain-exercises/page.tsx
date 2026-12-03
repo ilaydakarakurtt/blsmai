@@ -15,10 +15,30 @@ interface Session {
 }
 
 const categories = [
-  { key: "MEMORY", label: "Hafiza", color: "bg-purple-100 text-purple-800", emoji: "🧠" },
-  { key: "LOGIC", label: "Mantik", color: "bg-blue-100 text-blue-800", emoji: "🧩" },
-  { key: "MATH", label: "Matematik", color: "bg-green-100 text-green-800", emoji: "🔢" },
-  { key: "ATTENTION", label: "Dikkat", color: "bg-orange-100 text-orange-800", emoji: "👁️" },
+  {
+    key: "MEMORY",
+    label: "Hafiza",
+    color: "bg-purple-100 text-purple-800",
+    emoji: "🧠",
+  },
+  {
+    key: "LOGIC",
+    label: "Mantik",
+    color: "bg-blue-100 text-blue-800",
+    emoji: "🧩",
+  },
+  {
+    key: "MATH",
+    label: "Matematik",
+    color: "bg-green-100 text-green-800",
+    emoji: "🔢",
+  },
+  {
+    key: "ATTENTION",
+    label: "Dikkat",
+    color: "bg-orange-100 text-orange-800",
+    emoji: "👁️",
+  },
 ];
 
 export default function BrainExercisesPage() {
@@ -47,7 +67,8 @@ export default function BrainExercisesPage() {
     fetchSessions();
   }, [router]);
 
-  const categoryLabel = (key: string) => categories.find((c) => c.key === key)?.label ?? key;
+  const categoryLabel = (key: string) =>
+    categories.find((c) => c.key === key)?.label ?? key;
 
   return (
     <div className="max-w-2xl mx-auto p-8 space-y-8">
@@ -76,7 +97,10 @@ export default function BrainExercisesPage() {
         ) : (
           <ul className="space-y-2">
             {sessions.map((s) => (
-              <li key={s.id} className="border rounded p-3 flex justify-between items-center">
+              <li
+                key={s.id}
+                className="border rounded p-3 flex justify-between items-center"
+              >
                 <span>{categoryLabel(s.category)}</span>
                 <span className="text-sm text-gray-500">
                   {s.correctCount}/{s.totalQuestions} - {s.score} puan -{" "}
@@ -85,7 +109,9 @@ export default function BrainExercisesPage() {
               </li>
             ))}
             {sessions.length === 0 && (
-              <p className="text-gray-500 text-sm">Henuz bir egzersiz cozmedin.</p>
+              <p className="text-gray-500 text-sm">
+                Henuz bir egzersiz cozmedin.
+              </p>
             )}
           </ul>
         )}

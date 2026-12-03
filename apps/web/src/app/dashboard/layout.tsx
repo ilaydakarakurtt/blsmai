@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import AppShell from "@/components/AppShell";
+import type { NavItem } from "@/components/AppShell";
 import { API_URL } from "@/lib/api";
 
 interface UserInfo {
@@ -10,12 +11,36 @@ interface UserInfo {
   email: string;
 }
 
+const navItems: NavItem[] = [
+  {
+    href: "/dashboard",
+    label: "Quizlerim",
+    icon: "📚",
+    isActive: (p) =>
+      p === "/dashboard" ||
+      (p.startsWith("/dashboard/") &&
+        !p.startsWith("/dashboard/classrooms") &&
+        !p.startsWith("/dashboard/assignments")),
+  },
+  {
+    href: "/dashboard/classrooms",
+    label: "Sınıflarım",
+    icon: "🏫",
+    isActive: (p) => p.startsWith("/dashboard/classrooms"),
+  },
+  {
+    href: "/dashboard/assignments",
+    label: "Verilen Ödevler",
+    icon: "📝",
+    isActive: (p) => p.startsWith("/dashboard/assignments"),
+  },
+];
+
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
 
@@ -26,14 +51,27 @@ export default function DashboardLayout({
         router.push("/login");
         return;
       }
+
       const res = await fetch(`${API_URL}/api/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.ok) {
-        const data = await res.json();
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser({ name: data.name, email: data.email });
+
+      if (res.status === 401) {
+        localStorage.removeItem("token");
+        router.push("/login");
+        return;
       }
+      if (!res.ok) return;
+
+      const data = await res.json();
+
+      if (data.role === "STUDENT") {
+        router.replace("/student/classrooms");
+        return;
+      }
+
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setUser({ name: data.name, email: data.email });
     }
 
     fetchUser();
@@ -44,47 +82,14 @@ export default function DashboardLayout({
     router.push("/login");
   }
 
-  const navItems = [
-    { href: "/dashboard", label: "Quizlerim" },
-    { href: "/dashboard/classrooms", label: "Sınıflarım" },
-    { href: "/dashboard/assignments", label: "Verilen Ödevler" },
-  ];
-
   return (
-    <div className="min-h-screen flex">
-      <aside className="w-64 border-r p-4 flex flex-col justify-between">
-        <div className="space-y-6">
-          <div>
-            <p className="font-semibold">{user?.name ?? "..."}</p>
-            <p className="text-sm text-gray-500">{user?.email ?? ""}</p>
-          </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`block px-3 py-2 rounded text-sm ${
-                  pathname === item.href
-                    ? "bg-black text-white"
-                    : "hover:bg-gray-100 text-gray-700"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-
-        <button
-          onClick={handleLogout}
-          className="text-sm text-gray-500 underline text-left"
-        >
-          Çıkış Yap
-        </button>
-      </aside>
-
-      <main className="flex-1">{children}</main>
-    </div>
+    <AppShell
+      roleLabel="Öğretmen"
+      user={user}
+      navItems={navItems}
+      onLogout={handleLogout}
+    >
+      {children}
+    </AppShell>
   );
 }
