@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import StudentAuthForm from "@/components/StudentAuthForm";
 import { API_URL } from "@/lib/api";
 
 type Role = "teacher" | "student";
@@ -30,7 +31,7 @@ const ROLE_STYLES: Record<Role, RoleStyle> = {
   teacher: {
     emoji: "🧑‍🏫",
     title: "Öğretmen",
-    description: "Quiz hazırla, sınıf yönet, ödev ver ve canlı oyun başlat.",
+    description: "Quiz hazırla, sınıf yönet, öğrencilerini ekle ve ödev ver.",
     gradient: "from-violet-500 to-indigo-500",
     ring: "ring-violet-400",
     soft: "bg-violet-50",
@@ -42,7 +43,8 @@ const ROLE_STYLES: Record<Role, RoleStyle> = {
   student: {
     emoji: "🧒",
     title: "Öğrenci",
-    description: "Ödevlerini çöz, beyin egzersizleriyle kendini geliştir.",
+    description:
+      "Öğretmeninin verdiği anahtarla gir, ödevlerini çöz, beyin egzersizleri yap.",
     gradient: "from-amber-400 to-pink-500",
     ring: "ring-pink-400",
     soft: "bg-pink-50",
@@ -62,9 +64,10 @@ function friendlyError(message: string | undefined): string {
   return message;
 }
 
-function AuthForm({ role, mode }: { role: Role; mode: Mode }) {
+// Öğretmen: e-posta + şifre ile giriş / kayıt
+function TeacherAuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
-  const style = ROLE_STYLES[role];
+  const style = ROLE_STYLES.teacher;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -81,14 +84,7 @@ function AuthForm({ role, mode }: { role: Role; mode: Mode }) {
       const endpoint =
         mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const body =
-        mode === "login"
-          ? { email, password }
-          : {
-              email,
-              password,
-              name,
-              role: role === "student" ? "STUDENT" : "TEACHER",
-            };
+        mode === "login" ? { email, password } : { email, password, name };
 
       const res = await fetch(`${API_URL}${endpoint}`, {
         method: "POST",
@@ -102,7 +98,7 @@ function AuthForm({ role, mode }: { role: Role; mode: Mode }) {
         return;
       }
 
-      // Hesabın gerçek rolünü kontrol et (yanlış panelden girişi engelle)
+      // Hesabın gerçek rolünü kontrol et (öğrenci hesabı bu panelden girmesin)
       const meRes = await fetch(`${API_URL}/api/auth/me`, {
         headers: { Authorization: `Bearer ${data.token}` },
       });
@@ -111,21 +107,16 @@ function AuthForm({ role, mode }: { role: Role; mode: Mode }) {
         return;
       }
       const me = await meRes.json();
-      const actualRole: Role = me.role === "STUDENT" ? "student" : "teacher";
 
-      if (actualRole !== role) {
+      if (me.role === "STUDENT") {
         setError(
-          actualRole === "student"
-            ? "Bu hesap bir öğrenci hesabı. Lütfen Öğrenci panelinden giriş yap."
-            : "Bu hesap bir öğretmen hesabı. Lütfen Öğretmen panelinden giriş yap.",
+          "Bu hesap bir öğrenci hesabı. Lütfen Öğrenci panelinden giriş yap.",
         );
         return;
       }
 
       localStorage.setItem("token", data.token);
-      router.push(
-        actualRole === "student" ? "/student/classrooms" : "/dashboard",
-      );
+      router.push("/dashboard/home");
     } catch {
       setError("Sunucuya ulaşılamadı. Backend çalışıyor mu kontrol et.");
     } finally {
@@ -230,7 +221,19 @@ function RolePanel({
         </div>
       </div>
 
-      {selected ? (
+      {!selected && (
+        <button
+          type="button"
+          onClick={onSelect}
+          className={`w-full rounded-2xl px-4 py-3 text-sm font-extrabold ${style.soft} ${style.text}`}
+        >
+          {role === "teacher"
+            ? "Giriş / Kayıt için seç →"
+            : "Giriş yapmak için seç →"}
+        </button>
+      )}
+
+      {selected && role === "teacher" && (
         <div className="space-y-4">
           <div
             className={`grid grid-cols-2 gap-1 rounded-2xl p-1 ${style.soft}`}
@@ -251,17 +254,11 @@ function RolePanel({
             ))}
           </div>
 
-          <AuthForm key={`${role}-${mode}`} role={role} mode={mode} />
+          <TeacherAuthForm key={mode} mode={mode} />
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onSelect}
-          className={`w-full rounded-2xl px-4 py-3 text-sm font-extrabold ${style.soft} ${style.text}`}
-        >
-          Giriş / Kayıt için seç →
-        </button>
       )}
+
+      {selected && role === "student" && <StudentAuthForm />}
     </div>
   );
 }
@@ -281,7 +278,7 @@ export default function AuthScreen({
             🚀
           </div>
           <h1 className="text-3xl font-extrabold text-violet-800">
-            Fedu Clone
+            Bilsem Pusula
           </h1>
           <p className="mt-1 font-semibold text-violet-500">
             Eğlenerek öğren! Kim olduğunu seç ve başlayalım.

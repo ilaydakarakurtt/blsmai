@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "./prisma";
 import { requireAuth, AuthRequest } from "./middleware";
+import { formatKey } from "./studentKeys";
 
 export const classroomRouter = Router();
 
@@ -52,11 +53,12 @@ classroomRouter.get("/", requireAuth, async (req: AuthRequest, res) => {
   );
 });
 
-// Sınıf detayı (öğrenci listesiyle)
+// Sınıf detayı (öğrenci listesiyle).
+// Anahtar sadece o öğrenciyi OLUŞTURAN öğretmene gösterilir.
 classroomRouter.get("/:id", requireAuth, async (req: AuthRequest, res) => {
   const classroom = await prisma.classroom.findFirst({
     where: { id: req.params.id as string, ownerId: req.userId },
-    include: { students: true },
+    include: { students: { orderBy: { name: "asc" } } },
   });
   if (!classroom) return res.status(404).json({ error: "Sınıf bulunamadı" });
 
@@ -64,7 +66,13 @@ classroomRouter.get("/:id", requireAuth, async (req: AuthRequest, res) => {
     id: classroom.id,
     name: classroom.name,
     code: classroom.code,
-    students: classroom.students.map((s) => ({ id: s.id, name: s.name, email: s.email })),
+    students: classroom.students.map((s) => ({
+      id: s.id,
+      name: s.name,
+      email: s.email,
+      key: s.studentKey && s.createdById === req.userId ? formatKey(s.studentKey) : null,
+      hasPassword: Boolean(s.password),
+    })),
   });
 });
 

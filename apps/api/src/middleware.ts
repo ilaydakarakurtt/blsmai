@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { Request, Response, NextFunction } from "express";
+import { prisma } from "./prisma";
 
 const JWT_SECRET = process.env.JWT_SECRET!;
 
@@ -20,5 +21,23 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
     next();
   } catch {
     res.status(401).json({ error: "Geçersiz token" });
+  }
+}
+
+// Sadece öğretmen (ya da admin) hesapları geçebilir. requireAuth'tan SONRA kullanılır.
+export async function requireTeacher(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user || user.role === "STUDENT") {
+      res.status(403).json({ error: "Bu işlem için öğretmen hesabı gerekli" });
+      return;
+    }
+    next();
+  } catch {
+    res.status(500).json({ error: "Bir hata oluştu, tekrar dene" });
   }
 }

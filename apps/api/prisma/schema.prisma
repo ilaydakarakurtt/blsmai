@@ -14,8 +14,8 @@ datasource db {
 
 model User {
   id                    String                 @id @default(uuid())
-  email                 String                 @unique
-  password              String
+  email                 String?                @unique
+  password              String?
   name                  String
   role                  Role                   @default(TEACHER)
   quizzes               Quiz[]
@@ -25,6 +25,11 @@ model User {
   smartBooks            SmartBook[]
   createdAt             DateTime               @default(now())
   brainExerciseSessions BrainExerciseSession[]
+  studentKey            String?                @unique
+  createdById           String?
+  createdBy             User?                  @relation("TeacherStudents", fields: [createdById], references: [id])
+  createdStudents       User[]                 @relation("TeacherStudents")
+  examAttempts          ExamAttempt[]
 }
 
 enum Role {
@@ -170,4 +175,65 @@ model BrainExerciseSession {
   correctCount   Int
   totalQuestions Int
   createdAt      DateTime         @default(now())
+}
+
+model Lesson {
+  id        String   @id @default(uuid())
+  subject   String
+  grade     Int
+  topicId   String
+  content   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([subject, grade, topicId])
+}
+
+model ExamSet {
+  id        String        @id @default(uuid())
+  grade     Int
+  questions Json
+  createdAt DateTime      @default(now())
+  attempts  ExamAttempt[]
+}
+
+model ExamAttempt {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  examSetId    String
+  examSet      ExamSet   @relation(fields: [examSetId], references: [id])
+  grade        Int
+  timeLimitSec Int
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  answers      Json?
+  correctCount Int?
+  wrongCount   Int?
+  blankCount   Int?
+  timedOut     Boolean   @default(false)
+
+  @@index([userId, grade])
+}
+
+model ExercisePoolItem {
+  id         String                   @id @default(uuid())
+  category   ExerciseCategory
+  question   Json
+  usageCount Int                      @default(0)
+  createdAt  DateTime                 @default(now())
+  seenBy     StudentExerciseHistory[]
+
+  @@index([category, usageCount])
+}
+
+model StudentExerciseHistory {
+  id         String           @id @default(uuid())
+  studentId  String
+  exerciseId String
+  seenAt     DateTime         @default(now())
+  exercise   ExercisePoolItem @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, exerciseId])
+  @@index([studentId])
 }

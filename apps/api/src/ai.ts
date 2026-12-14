@@ -49,9 +49,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 // Görev için ayarlanmış modelleri sırayla dener.
 // Model yoğun / kotası dolu / bulunamıyorsa sıradakine geçer.
-async function generateText(prompt: string, task: AiTask): Promise<string> {
+export async function generateText(prompt: string, task: AiTask): Promise<string> {
   const models = getModelsForTask(task);
-  const { perModelTimeoutMs, totalBudgetMs } = getAiLimits();
+  const { perModelTimeoutMs, totalBudgetMs } = getAiLimits(task);
 
   const overallStart = Date.now();
   let lastError: unknown = new Error("UNAVAILABLE: hiçbir model denenemedi");

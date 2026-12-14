@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { API_URL } from "@/lib/api";
@@ -96,12 +97,12 @@ export default function SolveAssignmentPage() {
         <p className="text-gray-500">
           {result.correctCount} / {result.total} doğru
         </p>
-        <a
+        <Link
           href="/student/assignments"
           className="text-blue-600 underline text-sm"
         >
           Ödevlerime dön
-        </a>
+        </Link>
       </div>
     );
   }

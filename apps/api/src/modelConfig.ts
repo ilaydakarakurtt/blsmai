@@ -1,7 +1,7 @@
 // Hangi görevde hangi Gemini modellerinin, hangi sırayla deneneceğini belirler.
 // Model adlarını değiştirmek için kodu değil, apps/api/.env dosyasını düzenle.
 
-export type AiTask = "quiz" | "exercise_memory" | "exercise_general";
+export type AiTask = "quiz" | "exercise_memory" | "exercise_general" | "lesson" | "exam";
 
 // .env'de hiçbir şey yazmıyorsa kullanılacak liste (en tercih edilenden başlar)
 const DEFAULT_MODELS = [
@@ -16,6 +16,8 @@ const TASK_ENV_KEYS: Record<AiTask, string> = {
   quiz: "GEMINI_MODELS_QUIZ",
   exercise_memory: "GEMINI_MODELS_MEMORY",
   exercise_general: "GEMINI_MODELS_EXERCISE",
+  lesson: "GEMINI_MODELS_LESSON",
+  exam: "GEMINI_MODELS_EXAM",
 };
 
 function parseList(value: string | undefined): string[] {
@@ -31,7 +33,7 @@ function numberFromEnv(name: string, fallback: number): number {
 }
 
 // Öncelik sırası:
-// 1) göreve özel liste (örn. GEMINI_MODELS_MEMORY)
+// 1) göreve özel liste (örn. GEMINI_MODELS_EXAM)
 // 2) genel liste (GEMINI_MODELS)
 // 3) yukarıdaki varsayılan liste
 export function getModelsForTask(task: AiTask): string[] {
@@ -44,10 +46,18 @@ export function getModelsForTask(task: AiTask): string[] {
   return DEFAULT_MODELS;
 }
 
-// Zaman sınırları (milisaniye). İstersen .env'den değiştirilebilir.
-export function getAiLimits() {
+// Zaman sınırları (milisaniye). Uzun çıktılar (ders, sınav) için daha fazla süre tanınır.
+// İstersen .env'den değiştirilebilir.
+export function getAiLimits(task?: AiTask) {
+  const defaults =
+    task === "exam"
+      ? { perModel: 60000, total: 120000 }
+      : task === "lesson"
+        ? { perModel: 30000, total: 80000 }
+        : { perModel: 15000, total: 45000 };
+
   return {
-    perModelTimeoutMs: numberFromEnv("GEMINI_TIMEOUT_MS", 15000),
-    totalBudgetMs: numberFromEnv("GEMINI_TOTAL_BUDGET_MS", 45000),
+    perModelTimeoutMs: numberFromEnv("GEMINI_TIMEOUT_MS", defaults.perModel),
+    totalBudgetMs: numberFromEnv("GEMINI_TOTAL_BUDGET_MS", defaults.total),
   };
 }

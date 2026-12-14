@@ -4,11 +4,19 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+export interface NavChild {
+  href: string;
+  label: string;
+  icon: string;
+  isActive: (pathname: string) => boolean;
+}
+
 export interface NavItem {
   href: string;
   label: string;
   icon: string;
   isActive: (pathname: string) => boolean;
+  children?: NavChild[]; // doluysa bu öğe açılıp kapanan bir grup olur
 }
 
 interface AppShellProps {
@@ -26,7 +34,7 @@ function Brand() {
         🚀
       </div>
       <div className="leading-tight">
-        <p className="text-xl font-extrabold text-violet-700">Fedu Clone</p>
+        <p className="text-xl font-extrabold text-violet-700">Bilsem Pusula</p>
         <p className="text-xs font-semibold text-violet-400">Eğlenerek öğren</p>
       </div>
     </div>
@@ -42,6 +50,7 @@ export default function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const initial = (user?.name ?? "?").trim().charAt(0).toUpperCase() || "?";
 
@@ -72,6 +81,61 @@ export default function AppShell({
         <nav className="space-y-2">
           {navItems.map((item) => {
             const active = item.isActive(pathname);
+
+            // Açılıp kapanan grup (örn. Dersler)
+            if (item.children && item.children.length > 0) {
+              const open = openGroups[item.href] ?? active;
+              return (
+                <div key={item.href}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenGroups({ ...openGroups, [item.href]: !open })
+                    }
+                    aria-expanded={open}
+                    className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-bold transition active:scale-95 ${
+                      active
+                        ? "bg-violet-100 text-violet-800"
+                        : "text-violet-800 hover:bg-violet-100"
+                    }`}
+                  >
+                    <span className="text-xl">{item.icon}</span>
+                    <span className="flex-1 text-left">{item.label}</span>
+                    <span
+                      className={`text-xs transition-transform ${
+                        open ? "rotate-180" : ""
+                      }`}
+                    >
+                      ▾
+                    </span>
+                  </button>
+
+                  {open && (
+                    <div className="ml-4 mt-1 space-y-1 border-l-2 border-violet-100 pl-3">
+                      {item.children.map((child) => {
+                        const childActive = child.isActive(pathname);
+                        return (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            onClick={() => setMenuOpen(false)}
+                            className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition active:scale-95 ${
+                              childActive
+                                ? "bg-violet-600 text-white shadow-md shadow-violet-300/60"
+                                : "text-violet-700 hover:bg-violet-50"
+                            }`}
+                          >
+                            <span className="text-lg">{child.icon}</span>
+                            {child.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             return (
               <Link
                 key={item.href}

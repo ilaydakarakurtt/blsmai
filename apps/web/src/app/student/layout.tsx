@@ -13,6 +13,13 @@ interface UserInfo {
 
 const navItems: NavItem[] = [
   {
+    href: "/student/home",
+    label: "Anasayfa",
+    icon: "🏠",
+    isActive: (p) =>
+      p.startsWith("/student/home") || p.startsWith("/student/subjects"),
+  },
+  {
     href: "/student/classrooms",
     label: "Sınıflarım",
     icon: "🏫",
@@ -30,6 +37,12 @@ const navItems: NavItem[] = [
     icon: "🧠",
     isActive: (p) => p.startsWith("/student/brain-exercises"),
   },
+  {
+    href: "/student/exams",
+    label: "BİLSEM Deneme Sınavları",
+    icon: "🎓",
+    isActive: (p) => p.startsWith("/student/exams"),
+  },
 ];
 
 export default function StudentLayout({
@@ -44,7 +57,7 @@ export default function StudentLayout({
     async function fetchUser() {
       const token = localStorage.getItem("token");
       if (!token) {
-        router.push("/student-login");
+        router.push("/login");
         return;
       }
 
@@ -54,7 +67,7 @@ export default function StudentLayout({
 
       if (res.status === 401) {
         localStorage.removeItem("token");
-        router.push("/student-login");
+        router.push("/login");
         return;
       }
       if (!res.ok) return;
@@ -62,12 +75,15 @@ export default function StudentLayout({
       const data = await res.json();
 
       if (data.role !== "STUDENT") {
-        router.replace("/dashboard");
+        router.replace("/dashboard/home");
         return;
       }
 
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setUser({ name: data.name, email: data.email });
+      setUser({
+        name: data.name,
+        email: data.email ?? (data.studentKey ? `Kod: ${data.studentKey}` : ""),
+      });
     }
 
     fetchUser();
@@ -75,7 +91,7 @@ export default function StudentLayout({
 
   function handleLogout() {
     localStorage.removeItem("token");
-    router.push("/student-login");
+    router.push("/login");
   }
 
   return (

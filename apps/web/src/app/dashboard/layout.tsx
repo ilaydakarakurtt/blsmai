@@ -13,14 +13,24 @@ interface UserInfo {
 
 const navItems: NavItem[] = [
   {
+    href: "/dashboard/home",
+    label: "Anasayfa",
+    icon: "🏠",
+    isActive: (p) =>
+      p.startsWith("/dashboard/home") || p.startsWith("/dashboard/subjects"),
+  },
+  {
     href: "/dashboard",
     label: "Quizlerim",
     icon: "📚",
     isActive: (p) =>
       p === "/dashboard" ||
       (p.startsWith("/dashboard/") &&
+        !p.startsWith("/dashboard/home") &&
         !p.startsWith("/dashboard/classrooms") &&
-        !p.startsWith("/dashboard/assignments")),
+        !p.startsWith("/dashboard/assignments") &&
+        !p.startsWith("/dashboard/subjects") &&
+        !p.startsWith("/dashboard/exams")),
   },
   {
     href: "/dashboard/classrooms",
@@ -33,6 +43,12 @@ const navItems: NavItem[] = [
     label: "Verilen Ödevler",
     icon: "📝",
     isActive: (p) => p.startsWith("/dashboard/assignments"),
+  },
+  {
+    href: "/dashboard/exams",
+    label: "BİLSEM Deneme Sınavları",
+    icon: "🎓",
+    isActive: (p) => p.startsWith("/dashboard/exams"),
   },
 ];
 
@@ -66,12 +82,12 @@ export default function DashboardLayout({
       const data = await res.json();
 
       if (data.role === "STUDENT") {
-        router.replace("/student/classrooms");
+        router.replace("/student/home");
         return;
       }
 
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setUser({ name: data.name, email: data.email });
+      setUser({ name: data.name, email: data.email ?? "" });
     }
 
     fetchUser();

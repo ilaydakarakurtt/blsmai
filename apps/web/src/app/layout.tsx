@@ -1,22 +1,18 @@
-import type { Metadata } from "next";
-import { Nunito } from "next/font/google";
-import "./globals.css";
+import "./globals.css"; // Eğer globals.css dosyan farklı bir yerdeyse yolunu ona göre güncelle
 
-const nunito = Nunito({
-  subsets: ["latin", "latin-ext"],
-});
-
-export const metadata: Metadata = {
-  title: "Fedu Clone",
-  description: "Eğlenerek öğren: quizler, ödevler ve beyin egzersizleri",
+export const metadata = {
+  title: "BilsemPusula",
+  description: "Açıklama",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="tr">
-      <body className={`${nunito.className} antialiased`}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }
